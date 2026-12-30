@@ -19,6 +19,7 @@ using Microsoft.OpenApi;
 using Serilog;
 using Template.Api.Configuration;
 using Template.Api.Services;
+using Template.Api.Utils;
 using Template.Data;
 using Template.Data.Repository;
 using Template.Model.Entities;
@@ -124,6 +125,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization();
 builder.Services.AddControllers();
+builder.Services.AddAutoMapper(typeof(AutoMapping));
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>

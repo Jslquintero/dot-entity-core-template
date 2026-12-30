@@ -11,7 +11,9 @@ modificar archivos en su carpeta.
 - **Autenticación:** JWT de corta duración, roles de Identity y revocación mediante `SecurityStamp`.
 - **Arquitectura:** controladores → interfaces de servicios → servicios/repositorios → EF Core.
 - **Pruebas:** `Template.Api.Tests` con xUnit, pruebas unitarias y de integración con PostgreSQL real.
-- **Sin AutoMapper:** los servicios mapean entidades a DTOs/ViewModels explícitamente.
+- **Mapeo:** AutoMapper registrado en `Template.Api/Program.cs` con el perfil
+  `Template.Api/Utils/AutoMapping.cs` para entidades → ViewModels; los servicios pueden seguir usando
+  proyecciones o mapeo explícito.
 - **Secretos:** `.env` y `Template.Api/appsettings.Local.json` son locales, están ignorados por Git y no
   se incluyen en imágenes ni proyectos generados. Nunca commitear secretos.
 
@@ -56,15 +58,16 @@ Sigue este orden. Para cada paso, usa el `AGENTS.md` de la carpeta indicada; no 
    `IRecursoServices` en `Template.Services/Interfaces/` con CRUD estándar, métodos `Async`,
    `CancellationToken cancellationToken = default` y herencia de `IRepository<TEntity>` si corresponde.
 4. **Servicio** (`Template.Services/AGENTS.md`): implementa la interfaz en `Template.Services/`, con
-   lógica de negocio, validaciones, transacciones, mapeo explícito, errores mediante `AccountException`
-   y logging estructurado sin datos sensibles.
+   lógica de negocio, validaciones, transacciones, mapeo de entidades a DTOs, errores mediante
+   `AccountException` y logging estructurado sin datos sensibles.
 5. **Controlador** (`Template.Api/Controllers/AGENTS.md`): crea
    `Template.Api/Controllers/<RecursoPlural>Controller.cs` con ruta `api/<recurso>`, atributos,
    `[ProducesResponseType]`, comentarios XML en español y CRUD completo: `ListAsync`, `SelectAsync`,
    `GetAsync`, `CreateAsync`, `UpdateAsync` y `DeleteAsync`, salvo controlador especializado justificado.
    El controlador solo orquesta: no accede a `DbContext` ni contiene reglas de negocio.
 6. **Registro y persistencia:** registra la interfaz y el servicio como `scoped` en
-   `Template.Api/Program.cs`. Si hay entidad nueva, regístrala como `DbSet` en
+   `Template.Api/Program.cs`; añade los mapeos de `AutoMapping` en `Template.Api/Utils/AutoMapping.cs`
+   si el recurso expone ViewModels. Si hay entidad nueva, regístrala como `DbSet` en
    `Template.Data/ApplicationDbContext`, configura relaciones/índices en `OnModelCreating` y crea la
    migración correspondiente.
 7. **Pruebas:** añade pruebas unitarias para reglas de negocio y, si aplica, pruebas de integración con
@@ -89,7 +92,7 @@ Checklist mínimo al cerrar:
 - Código sin comentarios salvo XML de documentación pública solicitado por las guías de capa.
 - Mensajes de usuario y documentación de API en español; nombres de código en inglés/PascalCase.
 - No añadir paquetes sin comprobar los existentes ni usar paquetes eliminados de la plantilla
-  (AutoMapper, generación de PDF, SQL Server).
+  (generación de PDF, SQL Server).
 
 ## Base de datos y EF Core
 

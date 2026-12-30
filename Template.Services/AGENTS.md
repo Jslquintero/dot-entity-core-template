@@ -24,7 +24,7 @@ Esta regla aplica a las implementaciones ubicadas en `Template.Services/` (inclu
 - **Orden de `using`:** `System.*` primero, luego `Microsoft.*`/terceros, luego `Template.*`.
 - **Usings explícitos:** solo los necesarios; eliminar imports sin uso.
 - **Inyección de dependencias:** constructor primario con `ApplicationDbContext`, `UserManager<T>`, `RoleManager<T>`, `ILogger<T>`, `IOptions<T>`, `IDataProtectionProvider` u otras interfaces; registrar la implementación como `scoped` en `Program.cs` (los workers/background pueden tener su registro propio).
-- **No AutoMapper:** mapear entidad→DTO con proyecciones LINQ o métodos `Map`/`MapAsync` privados. Los servicios devuelven DTOs/ViewModels, nunca entidades EF, a los controladores.
+- **Mapeo:** los servicios mapean entidad→DTO con proyecciones LINQ o métodos `Map`/`MapAsync` privados; AutoMapper se reserva para la capa API (`Template.Api/Utils/AutoMapping.cs`). Los servicios devuelven DTOs/ViewModels, nunca entidades EF, a los controladores.
 - **Async:** usar `async`/`await` en toda la cadena, aceptar `CancellationToken cancellationToken = default` como último parámetro en métodos públicos y propagarlo a consultas/escrituras. Nunca usar `.Result` ni `.Wait()`.
 - **Consultas:** usar `AsNoTracking()`/`TableNoTracking` para lecturas y proyecciones; evitar N+1; paginar con `Skip`/`Take` y devolver `PagedResult<T>` cuando aplique.
 - **Escrituras:** usar el `Repository<T>` base (`InsertAsync`, `UpdateAsync`, `DeleteAsync`) o `ApplicationDbContext`; para operaciones de varios pasos abrir transacción explícita con `await using var transaction = await Context.Database.BeginTransactionAsync(cancellationToken)` y hacer `CommitAsync(cancellationToken)`.

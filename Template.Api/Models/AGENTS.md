@@ -7,6 +7,7 @@ Esta regla aplica a los ViewModels y DTOs HTTP ubicados en `Template.Api/Models/
 - `Template.Api/Models/` contiene ViewModels, requests y responses propios de la capa HTTP (p. ej. `LoginViewModel`, `LoginResponse`).
 - Los DTOs de dominio/aplicación compartidos entre servicios viven en `Template.Model/<Dominio>` (p. ej. `Template.Model.Accounts`). No duplicar un DTO en `Template.Api/Models` si ya existe en `Template.Model`.
 - Un ViewModel nunca expone entidades de EF Core, `DbContext`, atributos de base de datos ni lógica de acceso a datos.
+- El mapeo entidad → ViewModel se registra en `Template.Api/Utils/AutoMapping.cs` (perfil de AutoMapper).
 - Los modelos son contratos públicos de la API: no incluir contraseñas, hashes, tokens internos ni campos de auditoría sensibles.
 
 ## Naming y casing
