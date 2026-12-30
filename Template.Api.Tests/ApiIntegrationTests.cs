@@ -1,3 +1,4 @@
+using Template.Model.Accounts;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -39,7 +40,8 @@ public class ApiIntegrationTests
             ["Seed__AdminEmail"] = "admin@example.test",
             ["Seed__AdminPassword"] = "Test-Admin-Password123!",
             ["Hangfire__Enabled"] = "false",
-            ["HttpsRedirection__Enabled"] = "false"
+            ["HttpsRedirection__Enabled"] = "false",
+            ["PasswordRecovery__ProcessQueue"] = "false"
         };
         var previous = settings.ToDictionary(pair => pair.Key, pair => Environment.GetEnvironmentVariable(pair.Key));
         try

@@ -30,7 +30,8 @@
             ".codex/**",
             ".aws/**",
             "opencode/**",
-            "AGENTS.md"
+            "AGENTS.md",
+            "**/.keys/**"
           ]
         }
       ]

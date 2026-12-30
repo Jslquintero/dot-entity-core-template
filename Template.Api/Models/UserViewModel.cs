@@ -1,6 +1,5 @@
-namespace Template.Api.Models;
+using Template.Model.Accounts;
 
-public sealed record UserViewModel(
-    string Id, string Email, string Name, string LastName, IList<string> Roles);
+namespace Template.Api.Models;
 
 public sealed record LoginResponse(string Token, DateTime TokenExpirationDate, UserViewModel User);

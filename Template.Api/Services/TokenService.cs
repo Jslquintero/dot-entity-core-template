@@ -1,3 +1,4 @@
+using Template.Model.Accounts;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -35,6 +36,6 @@ public sealed class TokenService(IOptions<JwtOptions> options, UserManager<User>
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)), SecurityAlgorithms.HmacSha256)
         });
         return new LoginResponse(handler.WriteToken(token), token.ValidTo,
-            new UserViewModel(user.Id, user.Email ?? string.Empty, user.Name, user.LastName, roles));
+            new UserViewModel(user.Id, user.Email ?? string.Empty, user.Name, user.LastName, roles, user.IsActive, user.EmailConfirmed));
     }
 }

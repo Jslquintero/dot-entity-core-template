@@ -13,6 +13,7 @@ RUN dotnet publish Template.Api/Template.Api.csproj -c Release --no-restore -o /
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
+RUN mkdir -p /app/keys && chown "$APP_UID" /app/keys && chmod 700 /app/keys
 USER $APP_UID
 EXPOSE 8080
 ENV ASPNETCORE_HTTP_PORTS=8080

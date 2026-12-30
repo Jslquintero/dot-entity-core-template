@@ -485,3 +485,5 @@ $RECYCLE.BIN/
 
 # Generated local secrets
 **/appsettings.Local.json
+
+**/.keys

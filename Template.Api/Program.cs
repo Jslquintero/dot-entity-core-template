@@ -1,3 +1,10 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Template.Api.Middlewares;
+using Template.Services.Accounts;
+using Template.Services.Configuration;
+using Template.Services.Email;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -36,6 +43,39 @@ builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 builder.Services.AddScoped<IUserServices, UserServices>();
 builder.Services.AddScoped<IRoleServices, RoleServices>();
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddScoped<IUserAccountService, UserAccountService>();
+builder.Services.AddScoped<IPasswordService, PasswordService>();
+builder.Services.AddScoped<IIdentitySeeder, IdentitySeeder>();
+builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+builder.Services.AddScoped<PasswordResetDispatcher>();
+builder.Services.Configure<SeedOptions>(builder.Configuration.GetSection("Seed"));
+builder.Services.AddExceptionHandler<AccountExceptionHandler>();
+
+var recovery = builder.Configuration.GetSection("PasswordRecovery").Get<PasswordRecoveryOptions>() ?? new();
+builder.Services.AddOptions<PasswordRecoveryOptions>().BindConfiguration("PasswordRecovery")
+    .ValidateDataAnnotations()
+    .Validate(options => !options.Enabled || (Uri.TryCreate(options.ResetUrl, UriKind.Absolute, out var uri) &&
+        string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Fragment) &&
+        (uri.Scheme == "https" || (builder.Environment.IsDevelopment() && uri.Scheme == "http" && uri.IsLoopback))),
+        "PasswordRecovery:ResetUrl must be a trusted HTTPS frontend URL (localhost HTTP allowed in Development).")
+    .ValidateOnStart();
+builder.Services.AddOptions<EmailOptions>().BindConfiguration("Email").ValidateDataAnnotations()
+    .Validate(options => options.Security is "StartTls" or "SslOnConnect" ||
+        (builder.Environment.IsDevelopment() && options.Security == "None"), "Email:Security must require TLS outside Development.")
+    .ValidateOnStart();
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+    options.TokenLifespan = TimeSpan.FromMinutes(recovery.TokenLifetimeMinutes));
+var protection = builder.Services.AddDataProtection().SetApplicationName("Template.Api");
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(keysPath))
+{
+    var directory = Directory.CreateDirectory(Path.GetFullPath(keysPath, builder.Environment.ContentRootPath));
+    protection.PersistKeysToFileSystem(directory);
+}
+else if (recovery.Enabled && !builder.Environment.IsDevelopment())
+    throw new InvalidOperationException("Configure persistent DataProtection:KeysPath for recovery tokens.");
+if (recovery.Enabled && builder.Configuration.GetValue("PasswordRecovery:ProcessQueue", true))
+    builder.Services.AddHostedService<PasswordResetWorker>();
 
 builder.Services.AddIdentityCore<User>(options =>
 {
@@ -109,6 +149,12 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("recovery", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(15), QueueLimit = 0 }));
+    options.AddPolicy("password", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
@@ -137,6 +183,12 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses ?? [];
+        foreach (var address in addresses)
+            app.Logger.LogInformation("Swagger UI: {SwaggerUrl}", $"{address.TrimEnd('/')}/swagger");
+    });
 }
 if (builder.Configuration.GetValue<bool>("HttpsRedirection:Enabled"))
     app.UseHttpsRedirection();

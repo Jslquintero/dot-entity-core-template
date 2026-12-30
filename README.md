@@ -36,6 +36,11 @@ dotnet restore
 dotnet run --project Template.Api --launch-profile http
 ```
 
+La API local escucha en `http://localhost:5250` (o `https://localhost:7218` con el perfil `https`), de modo
+que puede ejecutarse a la vez que la API de Compose en `http://localhost:5249`. No uses el perfil
+`Container (Dockerfile)` del IDE: ejecuta solo el contenedor sin variables de entorno ni acceso a PostgreSQL;
+para Docker utiliza siempre `docker compose up --build -d`.
+
 `appsettings.Local.json` se carga únicamente en el entorno `Development`. Este archivo y `.env` quedan
 excluidos de Git, de las imágenes Docker y de los proyectos generados con la plantilla. Las variables de
 entorno tienen prioridad sobre la configuración local. Compose lee `.env`; `dotnet run` no lo carga automáticamente.

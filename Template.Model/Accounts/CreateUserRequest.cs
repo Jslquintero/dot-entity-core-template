@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Template.Api.Models;
+namespace Template.Model.Accounts;
 
 public sealed record CreateUserRequest
 {
