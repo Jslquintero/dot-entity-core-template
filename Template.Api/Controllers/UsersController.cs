@@ -55,19 +55,19 @@ public class UsersController(UserManager<User> users, SignInManager<User> signIn
     }
 
     /// <summary>Lista usuarios con búsqueda y paginación. Solo SysAdmin.</summary>
-    [Authorize(Roles = "SysAdmin"), HttpGet]
+    [Authorize(Roles = SystemRoles.SysAdmin), HttpGet]
     [ProducesResponseType<PagedResult<UserViewModel>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<UserViewModel>>> ListAsync([FromQuery] UserQuery query, CancellationToken cancellationToken) =>
         Ok(await accounts.ListAsync(query, cancellationToken));
 
     /// <summary>Obtiene un usuario por identificador. Solo SysAdmin.</summary>
-    [Authorize(Roles = "SysAdmin"), HttpGet("{id}", Name = "GetUserById")]
+    [Authorize(Roles = SystemRoles.SysAdmin), HttpGet("{id}", Name = "GetUserById")]
     [ProducesResponseType<UserViewModel>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<UserViewModel>> GetAsync(string id) => Ok(await accounts.GetAsync(id));
 
     /// <summary>Crea una cuenta con el rol User. Solo SysAdmin.</summary>
-    [Authorize(Roles = "SysAdmin"), HttpPost]
+    [Authorize(Roles = SystemRoles.SysAdmin), HttpPost]
     [ProducesResponseType<UserViewModel>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<UserViewModel>> CreateAsync(CreateUserRequest request)
@@ -77,13 +77,13 @@ public class UsersController(UserManager<User> users, SignInManager<User> signIn
     }
 
     /// <summary>Actualiza el nombre y apellido de una cuenta. Solo SysAdmin.</summary>
-    [Authorize(Roles = "SysAdmin"), HttpPut("{id}")]
+    [Authorize(Roles = SystemRoles.SysAdmin), HttpPut("{id}")]
     [ProducesResponseType<UserViewModel>(StatusCodes.Status200OK)]
     public async Task<ActionResult<UserViewModel>> UpdateAsync(string id, UpdateProfileRequest request) =>
         Ok(await accounts.UpdateProfileAsync(id, request));
 
     /// <summary>Reemplaza los roles y revoca las sesiones de la cuenta. Solo SysAdmin.</summary>
-    [Authorize(Roles = "SysAdmin"), HttpPut("{id}/roles")]
+    [Authorize(Roles = SystemRoles.SysAdmin), HttpPut("{id}/roles")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SetRolesAsync(string id, SetUserRolesRequest request)
     {
@@ -92,7 +92,7 @@ public class UsersController(UserManager<User> users, SignInManager<User> signIn
     }
 
     /// <summary>Activa o desactiva una cuenta y revoca sus sesiones. Solo SysAdmin.</summary>
-    [Authorize(Roles = "SysAdmin"), HttpPut("{id}/status")]
+    [Authorize(Roles = SystemRoles.SysAdmin), HttpPut("{id}/status")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SetStatusAsync(string id, SetUserStatusRequest request)
     {
@@ -101,7 +101,7 @@ public class UsersController(UserManager<User> users, SignInManager<User> signIn
     }
 
     /// <summary>Elimina el bloqueo por intentos fallidos; no reactiva una cuenta deshabilitada.</summary>
-    [Authorize(Roles = "SysAdmin"), HttpPost("{id}/unlock")]
+    [Authorize(Roles = SystemRoles.SysAdmin), HttpPost("{id}/unlock")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> UnlockAsync(string id)
     {
@@ -110,7 +110,7 @@ public class UsersController(UserManager<User> users, SignInManager<User> signIn
     }
 
     /// <summary>Solicita el correo de recuperación para una cuenta. Nunca establece una contraseña genérica.</summary>
-    [Authorize(Roles = "SysAdmin"), EnableRateLimiting("recovery"), HttpPost("{id}/password-reset")]
+    [Authorize(Roles = SystemRoles.SysAdmin), EnableRateLimiting("recovery"), HttpPost("{id}/password-reset")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> RequestResetAsync(string id, CancellationToken cancellationToken)
     {
@@ -120,7 +120,7 @@ public class UsersController(UserManager<User> users, SignInManager<User> signIn
     }
 
     /// <summary>Elimina una cuenta y sus datos de Identity. Solo SysAdmin.</summary>
-    [Authorize(Roles = "SysAdmin"), HttpDelete("{id}")]
+    [Authorize(Roles = SystemRoles.SysAdmin), HttpDelete("{id}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DeleteAsync(string id)
     {

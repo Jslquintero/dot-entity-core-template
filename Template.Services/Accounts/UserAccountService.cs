@@ -42,7 +42,7 @@ public sealed class UserAccountService(ApplicationDbContext context, UserManager
         await AccountLocks.AcquireAsync(context);
         var user = new User { UserName = request.Email, Email = request.Email, Name = request.Name, LastName = request.LastName };
         AccountException.EnsureSuccess(await users.CreateAsync(user, request.Password));
-        AccountException.EnsureSuccess(await users.AddToRoleAsync(user, "User"));
+        AccountException.EnsureSuccess(await users.AddToRoleAsync(user, SystemRoles.User));
         await transaction.CommitAsync();
         logger.LogInformation("Created user {UserId}.", user.Id);
         return await MapAsync(user);
@@ -71,7 +71,7 @@ public sealed class UserAccountService(ApplicationDbContext context, UserManager
             newRoles.Add(role.Name);
         }
         var oldRoles = await users.GetRolesAsync(user);
-        if (!newRoles.Contains("SysAdmin"))
+        if (!newRoles.Contains(SystemRoles.SysAdmin))
             await EnsureAdministratorRemainsAsync(user);
         AccountException.EnsureSuccess(await users.RemoveFromRolesAsync(user, oldRoles.Except(newRoles)));
         AccountException.EnsureSuccess(await users.AddToRolesAsync(user, newRoles.Except(oldRoles)));
@@ -116,12 +116,12 @@ public sealed class UserAccountService(ApplicationDbContext context, UserManager
 
     private async Task EnsureAdministratorRemainsAsync(User user)
     {
-        if (!user.IsActive || !await users.IsInRoleAsync(user, "SysAdmin"))
+        if (!user.IsActive || !await users.IsInRoleAsync(user, SystemRoles.SysAdmin))
             return;
         var otherExists = await (from membership in context.UserRoles
                                  join role in context.Roles on membership.RoleId equals role.Id
                                  join other in context.Users on membership.UserId equals other.Id
-                                 where role.Name == "SysAdmin" && other.IsActive && other.Id != user.Id
+                                 where role.Name == SystemRoles.SysAdmin && other.IsActive && other.Id != user.Id
                                  select other.Id).AnyAsync();
         if (!otherExists)
             throw new AccountException(AccountError.Conflict, "No se puede eliminar, desactivar o quitar el rol al último SysAdmin activo.");

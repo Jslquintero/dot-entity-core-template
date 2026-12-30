@@ -81,15 +81,32 @@ El inicio de sesión está limitado a 10 solicitudes por minuto y dirección IP.
 Los JWT duran 15 minutos de forma predeterminada. Se validan el emisor, la audiencia, la firma y la expiración.
 Cada solicitud autenticada también comprueba en PostgreSQL que el usuario esté activo y que su sello de
 seguridad (`SecurityStamp`) siga vigente. Así, cerrar sesión o cambiar la contraseña invalida los tokens
-emitidos anteriormente. Las futuras funciones que cambien roles también deben actualizar el sello de seguridad.
-Esta validación añade una consulta a la base de datos por solicitud autenticada.
+emitidos anteriormente. Cambiar los roles de una cuenta o renombrar un rol personalizado también actualiza el
+sello de seguridad de los usuarios afectados. Esta validación añade una consulta a la base de datos por cada
+solicitud autenticada.
 
 La plantilla no incluye registro público, renovación mediante refresh tokens, envío de correos para recuperar
 contraseñas ni un flujo de inicio de sesión con doble factor. Las cuentas con autenticación de doble factor
 habilitada no pueden utilizar el endpoint que solo acepta contraseña.
 
 Los roles iniciales son `SysAdmin`, `Admin` y `User`. La inicialización crea un administrador únicamente si
-su correo no existe; nunca restablece contraseñas ni eleva los permisos de una cuenta existente.
+su correo no existe y le asigna el rol `SysAdmin`; nunca restablece contraseñas ni eleva los permisos de una
+cuenta existente. Los usuarios nuevos creados con `POST /api/users` reciben el rol `User`.
+
+### Roles
+
+| Endpoint | Acceso | Comportamiento |
+| --- | --- | --- |
+| `GET /api/roles` | `SysAdmin` | Lista los roles ordenados por nombre |
+| `GET /api/roles/{id}` | `SysAdmin` | Obtiene un rol por identificador |
+| `POST /api/roles` | `SysAdmin` | Crea un rol personalizado con nombre único |
+| `PUT /api/roles/{id}` | `SysAdmin` | Renombra un rol personalizado |
+| `DELETE /api/roles/{id}` | `SysAdmin` | Elimina un rol personalizado sin usuarios asignados |
+
+Los roles base (`SysAdmin`, `Admin` y `User`) no se pueden renombrar ni eliminar. No se puede eliminar un
+rol con usuarios asignados; renombrar un rol revoca las sesiones de sus miembros para que obtengan el nuevo
+claim de rol. El último usuario activo con el rol `SysAdmin` no se puede eliminar, desactivar ni perder
+ese rol.
 
 ## Migraciones de la base de datos
 
@@ -132,8 +149,8 @@ dotnet list package --vulnerable --include-transitive
 
 Las pruebas de integración utilizan PostgreSQL real y cubren migraciones, datos iniciales, validación del
 inicio de sesión, ausencia de contraseñas en las respuestas, creación de usuarios, autorización por roles,
-revocación de sesiones, bloqueo de cuentas, límites de solicitudes, cuentas deshabilitadas y errores de
-persistencia del repositorio.
+CRUD de roles, revocación de sesiones, bloqueo de cuentas, límites de solicitudes,
+cuentas deshabilitadas y errores de persistencia del repositorio.
 
 Para ejecutarlas con tu propio servidor de pruebas, configura `TEST_POSTGRES_CONNECTION` con una conexión
 de una cuenta que tenga permiso `CREATEDB` y ejecuta `dotnet test`. Cada ejecución crea y elimina una base

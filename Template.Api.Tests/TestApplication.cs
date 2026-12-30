@@ -62,10 +62,14 @@ internal sealed class TestApplication : IAsyncDisposable
         {
             ["ConnectionStrings__DefaultConnection"] = new NpgsqlConnectionStringBuilder(connection) { Database = _databaseName }.ToString(),
             ["Jwt__Key"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48)),
-            ["Database__ApplyMigrations"] = "true", ["Seed__Enabled"] = "true",
-            ["Seed__AdminEmail"] = AdminEmail, ["Seed__AdminPassword"] = AdminPassword,
-            ["Hangfire__Enabled"] = "false", ["HttpsRedirection__Enabled"] = "false",
-            ["PasswordRecovery__Enabled"] = "true", ["PasswordRecovery__ProcessQueue"] = "false",
+            ["Database__ApplyMigrations"] = "true",
+            ["Seed__Enabled"] = "true",
+            ["Seed__AdminEmail"] = AdminEmail,
+            ["Seed__AdminPassword"] = AdminPassword,
+            ["Hangfire__Enabled"] = "false",
+            ["HttpsRedirection__Enabled"] = "false",
+            ["PasswordRecovery__Enabled"] = "true",
+            ["PasswordRecovery__ProcessQueue"] = "false",
             ["PasswordRecovery__ResetUrl"] = "https://frontend.example.test/reset-password",
             ["DataProtection__KeysPath"] = _keysPath
         };

@@ -6,6 +6,7 @@ namespace Template.Data.Repository;
 /// <summary>Basic persistence operations. Each write saves immediately; use an explicit transaction for multi-step work.</summary>
 public class Repository<TEntity>(ApplicationDbContext context) : IRepository<TEntity> where TEntity : class
 {
+    protected ApplicationDbContext Context => context;
     protected DbSet<TEntity> Entities => context.Set<TEntity>();
     public IQueryable<TEntity> Table => Entities;
     public IQueryable<TEntity> TableNoTracking => Entities.AsNoTracking();
