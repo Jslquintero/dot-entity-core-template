@@ -1,580 +1,160 @@
-# AGENTS.md - Development Guidelines for dot-entity-core-template
+# AGENTS.md - Guía para agentes
 
-This document provides comprehensive guidelines for coding agents working on this ASP.NET Core Web API project. Follow these instructions to maintain consistency, quality, and best practices.
+Esta guía explica cómo trabajar en esta plantilla de API ASP.NET Core. Aplica a todo el repositorio.
+Las reglas específicas de cada capa están en los `AGENTS.md` anidados; **son obligatorias** al crear o
+modificar archivos en su carpeta.
 
-## Project Overview
+## Estado real del proyecto
 
-This is a .NET 10 ASP.NET Core Web API template implementing:
-- Entity Framework Core with Identity
-- Repository pattern
-- Service layer architecture
-- OpenAPI/Swagger documentation
-- JWT authentication
+- **Framework:** .NET 10, ASP.NET Core con controladores.
+- **Base de datos:** PostgreSQL 16 y EF Core con Identity. No usar tipos de columna de SQL Server.
+- **Autenticación:** JWT de corta duración, roles de Identity y revocación mediante `SecurityStamp`.
+- **Arquitectura:** controladores → interfaces de servicios → servicios/repositorios → EF Core.
+- **Pruebas:** `Template.Api.Tests` con xUnit, pruebas unitarias y de integración con PostgreSQL real.
+- **Sin AutoMapper:** los servicios mapean entidades a DTOs/ViewModels explícitamente.
+- **Secretos:** `.env` y `Template.Api/appsettings.Local.json` son locales, están ignorados por Git y no
+  se incluyen en imágenes ni proyectos generados. Nunca commitear secretos.
 
-**Project Structure:**
-- `Template.Api/` - Controllers, middleware, configuration
-- `Template.Services/` - Business logic services
-- `Template.Model/` - Entity models and DTOs
-- `Template.Data/` - EF Core context and repositories
-- `Template.Common/` - Shared utilities
+Comandos de arranque local:
 
-## Current runtime baseline
-
-- PostgreSQL 16 is the configured provider; do not add SQL Server column types.
-- Run `python3 scripts/setup-dev.py` for local secrets and `docker compose up --build -d` to start.
-- Run `python3 scripts/test.py` for tests against isolated PostgreSQL. Direct integration tests require `TEST_POSTGRES_CONNECTION` with CREATEDB permission.
-- Use `dotnet tool restore` for the repository-local EF tool.
-- Keep API responses free of passwords and hashes. JWT logout revokes all sessions via the security stamp.
-- DTOs and startup configuration in the repository take precedence over illustrative examples below.
-
-## Build, Test, and Lint Commands
-
-### Building
 ```bash
-# Build entire solution
+python3 scripts/setup-dev.py          # crea .env y appsettings.Local.json; no sobrescribe archivos existentes
+docker compose up --build -d          # API, PostgreSQL y Mailpit con configuración de desarrollo
+python3 scripts/test.py               # pruebas contra un PostgreSQL temporal en Docker
+dotnet tool restore                   # restaura la herramienta EF local del repositorio
+```
+
+La guía funcional para personas está en `README.md`. Si el código y la documentación difieren, el código,
+los DTOs y la configuración de arranque tienen prioridad; actualiza la documentación afectada.
+
+## Documentos obligatorios por capa
+
+Antes de tocar una capa, lee y aplica su documento:
+
+| Capa o tarea | Documento |
+| --- | --- |
+| Entidades de persistencia e Identity | `Template.Model/Entities/AGENTS.md` |
+| ViewModels, requests, responses y queries HTTP | `Template.Api/Models/AGENTS.md` |
+| Contratos de servicios | `Template.Services/Interfaces/AGENTS.md` |
+| Implementaciones de servicios, correo y configuración | `Template.Services/AGENTS.md` |
+| Controladores y endpoints | `Template.Api/Controllers/AGENTS.md` |
+
+Los DTOs compartidos entre servicios viven en `Template.Model/<Dominio>` (hoy `Template.Model/Accounts`).
+Los modelos exclusivos de la capa HTTP viven en `Template.Api/Models`.
+
+## Agregar un nuevo controlador o recurso
+
+Sigue este orden. Para cada paso, usa el `AGENTS.md` de la carpeta indicada; no dupliques sus reglas aquí.
+
+1. **Entidad** (`Template.Model/Entities/AGENTS.md`): crea o modifica la entidad en
+   `Template.Model/Entities/`, con namespace `Template.Model.Entities`.
+2. **DTOs de dominio** (`Template.Services/Interfaces/AGENTS.md` y
+   `Template.Api/Models/AGENTS.md`): crea `<Recurso>ViewModel`, `<Recurso>SelectViewModel`,
+   `<Recurso>Query` y `<Recurso>Request` en `Template.Model/<Dominio>` si los comparten servicios y API.
+   Si el contrato es solo HTTP, usa `Template.Api/Models` y su guía. Reutiliza `PagedResult<T>`.
+3. **Interfaz** (`Template.Services/Interfaces/AGENTS.md`): declara
+   `IRecursoServices` en `Template.Services/Interfaces/` con CRUD estándar, métodos `Async`,
+   `CancellationToken cancellationToken = default` y herencia de `IRepository<TEntity>` si corresponde.
+4. **Servicio** (`Template.Services/AGENTS.md`): implementa la interfaz en `Template.Services/`, con
+   lógica de negocio, validaciones, transacciones, mapeo explícito, errores mediante `AccountException`
+   y logging estructurado sin datos sensibles.
+5. **Controlador** (`Template.Api/Controllers/AGENTS.md`): crea
+   `Template.Api/Controllers/<RecursoPlural>Controller.cs` con ruta `api/<recurso>`, atributos,
+   `[ProducesResponseType]`, comentarios XML en español y CRUD completo: `ListAsync`, `SelectAsync`,
+   `GetAsync`, `CreateAsync`, `UpdateAsync` y `DeleteAsync`, salvo controlador especializado justificado.
+   El controlador solo orquesta: no accede a `DbContext` ni contiene reglas de negocio.
+6. **Registro y persistencia:** registra la interfaz y el servicio como `scoped` en
+   `Template.Api/Program.cs`. Si hay entidad nueva, regístrala como `DbSet` en
+   `Template.Data/ApplicationDbContext`, configura relaciones/índices en `OnModelCreating` y crea la
+   migración correspondiente.
+7. **Pruebas:** añade pruebas unitarias para reglas de negocio y, si aplica, pruebas de integración con
+   PostgreSQL para endpoints, autorización y persistencia. Ejecuta build, pruebas y formato.
+
+Checklist mínimo al cerrar:
+
+- Archivo y clase siguen el naming del `AGENTS.md` de su carpeta.
+- Sin lógica de negocio ni `DbContext` en controladores; sin referencias a `Template.Api` en servicios.
+- Métodos asíncronos con `Async` y `CancellationToken` propagado; sin `.Result` ni `.Wait()`.
+- Errores de negocio con `AccountException`/`AccountError`; el middleware produce `ProblemDetails`.
+- Sin contraseñas, hashes, tokens ni secretos en respuestas o logs.
+- Migración creada si cambió el modelo y pruebas actualizadas.
+
+## Convenciones generales
+
+- Nulabilidad habilitada; no ocultar problemas con `!` salvo casos ya usados en el código.
+- Namespaces file-scoped en archivos nuevos; un espacio después de `using` y antes del namespace.
+- Imports explícitos y ordenados: `System.*`, luego `Microsoft.*`/terceros, luego `Template.*`.
+- Inyección de dependencias por constructor; registrar implementaciones en `Program.cs`.
+- Usar `async`/`await` en toda la cadena; no `.Result` ni `.Wait()`.
+- Código sin comentarios salvo XML de documentación pública solicitado por las guías de capa.
+- Mensajes de usuario y documentación de API en español; nombres de código en inglés/PascalCase.
+- No añadir paquetes sin comprobar los existentes ni usar paquetes eliminados de la plantilla
+  (AutoMapper, generación de PDF, SQL Server).
+
+## Base de datos y EF Core
+
+- `ApplicationDbContext` usa PostgreSQL y `IdentityDbContext<User, Role, string>`.
+- Las cuentas, contraseñas, roles y sellos de seguridad se administran con `UserManager`, `RoleManager` y
+  `SignInManager`, no con actualizaciones directas del repositorio genérico.
+- El repositorio genérico guarda cambios al escribir y propaga errores de base de datos.
+- Para varias escrituras relacionadas, abre una transacción explícita y confirma al final.
+- Usa `AsNoTracking()` o `TableNoTracking` para lecturas, `Include` con criterio y paginación con
+  `Skip`/`Take` (`PagedResult<T>`).
+- En `Development` las migraciones se aplican al arrancar. Fuera de `Development`, las migraciones
+  automáticas y el seed están deshabilitados por defecto; no asumas que se ejecutarán solos.
+- Cambios de esquema requieren migración:
+  `dotnet ef migrations add Nombre --project Template.Data --startup-project Template.Api`.
+- La fábrica de tiempo de diseño no lee secretos locales; para EF usa
+  `ConnectionStrings__DefaultConnection` en el entorno.
+
+## Seguridad y API
+
+- Swagger solo está disponible en `Development`.
+- `[Authorize]` por defecto; `[AllowAnonymous]` solo en endpoints públicos justificados.
+- Los roles base son `SysAdmin`, `Admin` y `User`; los endpoints administrativos actuales requieren
+  `SysAdmin` (`[Authorize(Roles = SystemRoles.SysAdmin)]`).
+- Aplicar rate limiting a login y operaciones de contraseña con las políticas existentes (`login`,
+  `password`, `recovery`).
+- Revocar sesiones actualizando el security stamp cuando cambien contraseña, roles o estado de la cuenta.
+- No devolver contraseñas, hashes, tokens internos ni detalles técnicos de base de datos.
+- No exponer `DbContext`, entidades EF ni `IQueryable` en contratos HTTP.
+- Cambios en CORS, JWT, HTTPS, proxy o recuperación de contraseña deben documentarse en `README.md`.
+
+## Comandos
+
+```bash
 dotnet build
-
-# Build specific project
-dotnet build Template.Api/Template.Api.csproj
-
-# Clean and build
-dotnet clean && dotnet build
-```
-
-### Running the Application
-```bash
-# Run the API (from Template.Api directory)
-dotnet run --project Template.Api
-
-# Run with specific profile
-dotnet run --project Template.Api --launch-profile https
-```
-
-### Testing
-```bash
-# Run all tests (when test projects exist)
-dotnet test
-
-# Run tests with coverage
-dotnet test --collect:"XPlat Code Coverage"
-
-# Run specific test project
-dotnet test Template.Api.Tests/Template.Api.Tests.csproj
-
-# Run single test method
-dotnet test --filter "TestMethodName"
-
-# Run tests in watch mode
-dotnet watch test
-```
-
-### Code Formatting and Linting
-```bash
-# Format all code (whitespace and style)
-dotnet format
-
-# Format whitespace only
-dotnet format whitespace
-
-# Format code style only
-dotnet format style
-
-# Run analyzers only
-dotnet format analyzers
-
-# Verify no changes would be made (CI check)
 dotnet format --verify-no-changes
+dotnet test --filter 'Category!=Integration'
+python3 scripts/test.py
+dotnet list package --vulnerable --include-transitive
 
-# Format specific files
-dotnet format --include Template.Api/Controllers/*.cs
-
-# Exclude specific diagnostics
-dotnet format --exclude-diagnostics IDE0001,IDE0002
-```
-
-### Database Operations
-```bash
-# Create migration
-dotnet ef migrations add MigrationName --project Template.Data --startup-project Template.Api
-
-# Update database
+# Migraciones
+dotnet ef migrations add Nombre --project Template.Data --startup-project Template.Api
+dotnet ef migrations has-pending-model-changes --project Template.Data --startup-project Template.Api
 dotnet ef database update --project Template.Data --startup-project Template.Api
-
-# Generate SQL script
-dotnet ef migrations script --project Template.Data --startup-project Template.Api
 ```
 
-## Code Style Guidelines
-
-### Language Features and Framework Usage
-- **Target Framework:** .NET 10.0
-- **Nullable Reference Types:** Enabled - always handle nulls appropriately
-- **Implicit Usings:** Enabled
-- **File-scoped Namespaces:** Preferred for new files
-- **Top-level Statements:** Avoid in library projects, acceptable in Program.cs
-- **Records:** Use for immutable DTOs and value objects
-- **Async/Await:** Always use async methods for I/O operations
-- **Dependency Injection:** Use constructor injection, register services in Program.cs
-
-### Naming Conventions
-
-#### Classes and Types
-- **PascalCase** for all type names
-- **Interface prefix:** `I` (e.g., `IUserServices`, `IRepository`)
-- **Generic type parameters:** `T`, `TEntity`, `TResult`
-- **Attribute suffix:** `Attribute` (e.g., `AuthorizeAttribute`)
-
-#### Methods and Properties
-- **PascalCase** for public methods and properties
-- **Private methods:** camelCase or PascalCase (follow existing pattern)
-- **Async methods:** End with `Async` (e.g., `GetUserAsync`)
-
-#### Variables and Fields
-- **camelCase** for local variables and parameters
-- **Private fields:** `_camelCase` with underscore prefix
-- **Constants:** `PascalCase` or `UPPER_CASE` for true constants
-
-#### Files and Namespaces
-- **File names:** Match class name (e.g., `UserServices.cs`)
-- **Namespaces:** Follow directory structure (e.g., `Template.Services`)
-- **Directories:** PascalCase for project names, camelCase for subdirectories
-
-### Code Organization
-
-#### File Structure
-```csharp
-// 1. Using statements (system first, then third-party, then project)
-using System.Linq;
-using Microsoft.EntityFrameworkCore;
-using Template.Model.Entities;
-
-// 2. Namespace declaration
-namespace Template.Services
-{
-    // 3. Class definition
-    public class UserServices : Repository<User>, IUserServices
-    {
-        // 4. Fields (private fields with underscore)
-        private readonly ApplicationDbContext _context;
-
-        // 5. Constructor
-        public UserServices(ApplicationDbContext context)
-        {
-            _context = context;
-        }
-
-        // 6. Properties
-        public string SomeProperty { get; set; }
-
-        // 7. Methods (public, then private/protected)
-        public async Task<User> GetUserByIdAsync(int id)
-        {
-            // Implementation
-        }
-
-        private void PrivateMethod()
-        {
-            // Implementation
-        }
-    }
-}
-```
-
-#### Regions (Use Sparingly)
-```csharp
-#region Fields
-private readonly ILogger<UserServices> _logger;
-#endregion
-
-#region Constructor
-public UserServices(ILogger<UserServices> logger)
-{
-    _logger = logger;
-}
-#endregion
-
-#region Methods
-public void PublicMethod() { }
-#endregion
-```
-
-### Imports and Dependencies
-
-#### Using Statements
-- Group by namespace hierarchy
-- Remove unused imports
-- Prefer qualified imports for conflicting names
-- Use global usings in Program.cs for common namespaces
-
-#### NuGet Packages
-- Check existing packages before adding new ones
-- Use consistent versioning across projects
-- Document major package additions in PR descriptions
-
-### Entity Framework and Database
-
-#### Entity Configuration
-```csharp
-// Entity classes
-[Table("AspNetUsers")]
-public class User : IdentityUser
-{
-    [MaxLength(250)]
-    public string Name { get; set; }
-
-    [NotMapped]
-    public string FullName => $"{Name} {LastName}";
-}
-```
-
-#### Repository Pattern
-```csharp
-// Interface
-public interface IRepository<TEntity> where TEntity : class
-{
-    Task<TEntity> GetByIdAsync(int id);
-    Task<IEnumerable<TEntity>> GetAllAsync();
-    Task InsertAsync(TEntity entity);
-    Task UpdateAsync(TEntity entity);
-    Task DeleteAsync(TEntity entity);
-}
-
-// Implementation
-public class Repository<TEntity> : IRepository<TEntity> where TEntity : class
-{
-    protected readonly ApplicationDbContext _context;
-
-    public Repository(ApplicationDbContext context)
-    {
-        _context = context;
-    }
-
-    public async Task<TEntity> GetByIdAsync(int id)
-    {
-        return await _context.Set<TEntity>().FindAsync(id);
-    }
-}
-```
-
-#### Query Patterns
-```csharp
-// Use AsNoTracking for read-only queries
-public async Task<List<User>> GetActiveUsersAsync()
-{
-    return await _context.Users
-        .Where(u => u.IsActive == true)
-        .AsNoTracking()
-        .ToListAsync();
-}
-
-// Include related entities explicitly
-public async Task<User> GetUserWithRolesAsync(int id)
-{
-    return await _context.Users
-        .Include(u => u.UserRoles)
-        .ThenInclude(ur => ur.Role)
-        .FirstOrDefaultAsync(u => u.Id == id);
-}
-```
-
-### API Controllers
-
-#### Controller Structure
-```csharp
-[ApiController]
-[Route("api/[controller]")]
-public class UsersController : ControllerBase
-{
-    private readonly IUserServices _userService;
-    private readonly ILogger<UsersController> _logger;
-
-    public UsersController(
-        IUserServices userService,
-        ILogger<UsersController> logger)
-    {
-        _userService = userService;
-        _logger = logger;
-    }
-
-    [HttpGet("{id}")]
-    [ProducesResponseType(typeof(UserDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<UserDto>> GetUser(int id)
-    {
-        var user = await _userService.GetByIdAsync(id);
-        if (user == null)
-            return NotFound();
-
-        return Ok(_mapper.Map<UserDto>(user));
-    }
-}
-```
-
-#### Action Results
-- Use typed results with `ActionResult<T>`
-- Return appropriate HTTP status codes
-- Use `IActionResult` for variable return types
-- Document response types with attributes
-
-### Error Handling
-
-#### Exception Handling
-```csharp
-// Service layer - throw custom exceptions
-public async Task<User> GetUserByIdAsync(int id)
-{
-    var user = await _repository.GetByIdAsync(id);
-    if (user == null)
-        throw new NotFoundException($"User with id {id} not found");
-
-    return user;
-}
-
-// Controller layer - handle exceptions
-[HttpGet("{id}")]
-public async Task<ActionResult<UserDto>> GetUser(int id)
-{
-    try
-    {
-        var user = await _userService.GetUserByIdAsync(id);
-        return Ok(_mapper.Map<UserDto>(user));
-    }
-    catch (NotFoundException)
-    {
-        return NotFound();
-    }
-    catch (Exception ex)
-    {
-        _logger.LogError(ex, "Error getting user {Id}", id);
-        return StatusCode(500, "Internal server error");
-    }
-}
-```
-
-#### Validation
-```csharp
-// Data annotations
-public class CreateUserRequest
-{
-    [Required]
-    [StringLength(100, MinimumLength = 2)]
-    public string Name { get; set; }
-
-    [Required]
-    [EmailAddress]
-    public string Email { get; set; }
-}
-
-// Manual validation
-[HttpPost]
-public async Task<ActionResult<UserDto>> CreateUser(CreateUserRequest request)
-{
-    if (!ModelState.IsValid)
-        return BadRequest(ModelState);
-
-    // Additional business validation
-    if (await _userService.EmailExistsAsync(request.Email))
-    {
-        ModelState.AddModelError("Email", "Email already exists");
-        return BadRequest(ModelState);
-    }
-
-    var user = await _userService.CreateUserAsync(request);
-    return CreatedAtAction(nameof(GetUser), new { id = user.Id }, user);
-}
-```
-
-### Logging
-
-#### Structured Logging
-```csharp
-public class UserServices : IUserServices
-{
-    private readonly ILogger<UserServices> _logger;
-
-    public async Task<User> CreateUserAsync(CreateUserRequest request)
-    {
-        _logger.LogInformation("Creating user with email {Email}", request.Email);
-
-        try
-        {
-            var user = new User { Email = request.Email };
-            await _repository.InsertAsync(user);
-
-            _logger.LogInformation("User created successfully with ID {UserId}", user.Id);
-            return user;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to create user with email {Email}", request.Email);
-            throw;
-        }
-    }
-}
-```
-
-### Security Best Practices
-
-#### Authentication & Authorization
-```csharp
-// JWT Bearer authentication configured in Program.cs
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options => { /* configuration */ });
-
-// Controller authorization
-[Authorize]
-[HttpGet("profile")]
-public async Task<ActionResult<UserProfileDto>> GetProfile()
-{
-    var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-    // Implementation
-}
-
-// Role-based authorization
-[Authorize(Roles = "Admin")]
-[HttpDelete("{id}")]
-public async Task<IActionResult> DeleteUser(int id)
-{
-    // Implementation
-}
-```
-
-#### Input Validation
-- Always validate user input
-- Use parameterized queries (EF Core handles this)
-- Sanitize data before storage
-- Implement rate limiting for public endpoints
-
-### Testing Guidelines
-
-#### Unit Test Structure
-```csharp
-// When test projects exist, follow this structure
-public class UserServicesTests
-{
-    private readonly Mock<IUserRepository> _userRepositoryMock;
-    private readonly UserServices _userServices;
-
-    public UserServicesTests()
-    {
-        _userRepositoryMock = new Mock<IUserRepository>();
-        _userServices = new UserServices(_userRepositoryMock.Object);
-    }
-
-    [Fact]
-    public async Task GetUserByIdAsync_ExistingUser_ReturnsUser()
-    {
-        // Arrange
-        var userId = 1;
-        var expectedUser = new User { Id = userId, Name = "Test User" };
-        _userRepositoryMock.Setup(x => x.GetByIdAsync(userId))
-            .ReturnsAsync(expectedUser);
-
-        // Act
-        var result = await _userServices.GetUserByIdAsync(userId);
-
-        // Assert
-        Assert.Equal(expectedUser, result);
-    }
-}
-```
-
-#### Test Naming Convention
-- `MethodName_Scenario_ExpectedResult`
-- Use descriptive names for complex scenarios
-- Group related tests in classes
-
-### Documentation
-
-#### API Documentation
-```csharp
-/// <summary>
-/// Manages user-related operations
-/// </summary>
-[ApiController]
-[Route("api/[controller]")]
-public class UsersController : ControllerBase
-{
-    /// <summary>
-    /// Gets a user by their ID
-    /// </summary>
-    /// <param name="id">The user ID</param>
-    /// <returns>The user information</returns>
-    /// <response code="200">Returns the user</response>
-    /// <response code="404">User not found</response>
-    [HttpGet("{id}")]
-    [ProducesResponseType(typeof(UserDto), 200)]
-    [ProducesResponseType(404)]
-    public async Task<ActionResult<UserDto>> GetUser(int id)
-    {
-        // Implementation
-    }
-}
-```
-
-### Performance Considerations
-
-#### Database Optimization
-- Use `AsNoTracking()` for read-only queries
-- Implement pagination for large datasets
-- Use `Include()` judiciously to avoid N+1 queries
-- Consider compiled queries for frequently used queries
-
-#### Async Best Practices
-- Use `async/await` throughout the call stack
-- Avoid `.Result` and `.Wait()`
-- Use `Task.WhenAll()` for concurrent operations
-- Configure DbContext pooling
-
-### Common Patterns and Anti-patterns
-
-#### ✅ Do's
-- Use dependency injection everywhere
-- Handle exceptions appropriately
-- Write descriptive commit messages
-- Keep methods small and focused
-- Use meaningful variable names
-- Document public APIs
-
-#### ❌ Don'ts
-- Don't use magic strings/numbers
-- Don't hardcode configuration values
-- Don't expose sensitive information in logs
-- Don't commit secrets or connection strings
-- Don't mix concerns in a single class
-- Don't ignore compiler warnings
-
-### Code Review Checklist
-
-Before submitting a PR, ensure:
-- [ ] Code builds successfully
-- [ ] All tests pass
-- [ ] Code is formatted (`dotnet format`)
-- [ ] No nullable reference warnings
-- [ ] Appropriate logging added
-- [ ] Input validation implemented
-- [ ] Error handling in place
-- [ ] Documentation updated
-- [ ] Security considerations addressed
-
-### Tooling and Extensions
-
-#### Recommended VS Code Extensions
-- C# (Microsoft)
-- C# Extensions (jchannon)
-- NuGet Package Manager
-- REST Client
-
-#### Useful Commands
-```bash
-# Create new migration
-dotnet ef migrations add MigrationName --project Template.Data
-
-# Scaffold controller
-dotnet aspnet-codegenerator controller -name UsersController -async -api -m User -dc ApplicationDbContext --relativeFolderPath Controllers --project Template.Api
-
-# Add package
-dotnet add Template.Api package Microsoft.AspNetCore.Identity.EntityFrameworkCore
-```
-
-This document should be updated as the project evolves and new patterns emerge.
+`scripts/test.py` crea un contenedor PostgreSQL temporal, ejecuta las pruebas y lo elimina. Para
+pruebas de integración directas con `dotnet test`, configura `TEST_POSTGRES_CONNECTION` con una cuenta con
+permiso `CREATEDB`. Las pruebas de integración usan la categoría `Integration`; no las marques como
+unitarias si requieren PostgreSQL.
+
+## Pruebas
+
+- Framework: xUnit. No añadir Moq ni otras librerías de mocking sin necesidad; seguir el patrón de los
+  tests existentes.
+- Nombres descriptivos tipo `Metodo_Escenario_ResultadoEsperado`.
+- Las pruebas de integración deben cubrir autorización, validación, ausencia de secretos en respuestas y
+  persistencia real cuando el cambio afecte esos comportamientos.
+- Las pruebas de integración requieren PostgreSQL; no las ejecutes contra una base de datos existente.
+
+## Revisión antes de entregar
+
+- [ ] Se consultó y respetó el `AGENTS.md` de cada capa modificada.
+- [ ] `dotnet build` compila sin warnings de nulabilidad.
+- [ ] Pruebas unitarias y relevantes de integración pasan.
+- [ ] `dotnet format --verify-no-changes` pasa.
+- [ ] Sin secretos, contraseñas ni datos sensibles en código, logs o respuestas.
+- [ ] Documentación (`README.md` o `AGENTS.md`) actualizada si cambió el comportamiento o las reglas.
+- [ ] Migración creada si cambió el modelo de datos.

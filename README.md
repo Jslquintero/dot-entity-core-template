@@ -1,70 +1,92 @@
 # Plantilla de API con ASP.NET Core
 
-Base para una API con .NET 10 y PostgreSQL 16 que incluye Entity Framework Core, Identity,
-autenticación JWT, autorización por roles, Swagger, registros estructurados y comprobaciones
-del estado de la base de datos.
+Base para crear APIs con **.NET 10** y **PostgreSQL 16**. Incluye Entity Framework Core, Identity,
+autenticación JWT, autorización por roles, recuperación de contraseña, Swagger, Serilog y health checks.
 
-## Inicio local con Docker
+## Inicio rápido
 
-Requisitos: Docker Engine con Compose y Python 3. Para desarrollar localmente con .NET también necesitas el SDK de .NET 10.
+Requisitos: Docker con Compose y Python 3. Para ejecutar la API con el SDK también necesitas .NET 10.
 
 ```bash
 python3 scripts/setup-dev.py
 docker compose up --build -d
 ```
 
-Abre http://localhost:5249/swagger. Comprueba el estado de la base de datos en http://localhost:5249/healthz.
-El correo del administrador inicial es `admin@example.test`; su **contraseña generada aleatoriamente**
-está en `.env`, en la variable `ADMIN_PASSWORD`. No hay una contraseña compartida ni predeterminada.
-El script de configuración no sobrescribe secretos existentes.
+| Servicio | URL |
+| --- | --- |
+| Swagger | http://localhost:5249/swagger |
+| Estado de la API y la base de datos | http://localhost:5249/healthz |
+| Correo de desarrollo (Mailpit) | http://localhost:8025 |
 
-Compose utiliza una **configuración de desarrollo**: vincula los puertos a localhost, expone Swagger,
-aplica las migraciones y crea el administrador inicial. Los datos de PostgreSQL persisten en el volumen
-`postgres_data`. Detén los servicios con `docker compose down`; eliminar el volumen elimina la base de datos.
+El administrador inicial es `admin@example.test`. Su contraseña aleatoria está en `.env`, en
+`ADMIN_PASSWORD`. El script de configuración no sobrescribe archivos existentes: si ya existen `.env` o
+`appsettings.Local.json`, no modifica nada.
 
-Si los puertos están ocupados, cambia `POSTGRES_PORT` y `API_PORT` en `.env`. Si ejecutas la API fuera
-de Docker, actualiza también el puerto de la base de datos en `Template.Api/appsettings.Local.json`.
+Compose usa configuración de desarrollo: publica en localhost, aplica migraciones, crea el administrador
+y envía los correos a Mailpit. Los datos persisten en el volumen `postgres_data`. Para detener los
+servicios usa `docker compose down`; para borrar también la base de datos añade `-v`.
 
-## Ejecutar la API con el SDK
+Si algún puerto está ocupado, cambia `POSTGRES_PORT` o `API_PORT` en `.env`.
+
+## Ejecutar con el SDK
 
 Después de ejecutar `scripts/setup-dev.py`:
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres mailpit
 dotnet tool restore
 dotnet restore
 dotnet run --project Template.Api --launch-profile http
 ```
 
-La API local escucha en `http://localhost:5250` (o `https://localhost:7218` con el perfil `https`), de modo
-que puede ejecutarse a la vez que la API de Compose en `http://localhost:5249`. No uses el perfil
-`Container (Dockerfile)` del IDE: ejecuta solo el contenedor sin variables de entorno ni acceso a PostgreSQL;
-para Docker utiliza siempre `docker compose up --build -d`.
+- API local: http://localhost:5250
+- Con perfil `https`: https://localhost:7218 y http://localhost:5250
+- Puede ejecutarse a la vez que la API de Compose (`http://localhost:5249`).
 
-`appsettings.Local.json` se carga únicamente en el entorno `Development`. Este archivo y `.env` quedan
-excluidos de Git, de las imágenes Docker y de los proyectos generados con la plantilla. Las variables de
-entorno tienen prioridad sobre la configuración local. Compose lee `.env`; `dotnet run` no lo carga automáticamente.
+`appsettings.Local.json` solo se carga en `Development`. Este archivo y `.env` están excluidos de Git,
+Docker y los proyectos generados. Las variables de entorno tienen prioridad sobre la configuración local.
+Compose lee `.env`; `dotnet run` no lo carga automáticamente.
+
+No uses el perfil `Container (Dockerfile)` del IDE para desarrollo: para Docker utiliza siempre Compose.
 
 ## Autenticación y usuarios
 
-| Endpoint | Acceso | Comportamiento |
-| --- | --- | --- |
-| `POST /api/users/login` | Anónimo | Recibe correo y contraseña; devuelve un JWT y el perfil |
-| `GET /api/users/me` | Token Bearer | Devuelve el perfil actual |
-| `POST /api/users/logout` | Token Bearer | Revoca **todas** las sesiones actuales del usuario |
-| `POST /api/users` | `SysAdmin` | Crea una cuenta con el rol `User` por defecto o con los roles indicados |
-| `GET /api/users/select` | `SysAdmin` | Lista ligera de usuarios para selectores |
+### Endpoints de sesión y perfil
 
-JSON para iniciar sesión:
+| Endpoint | Acceso | Qué hace |
+| --- | --- | --- |
+| `POST /api/users/login` | Anónimo | Recibe correo y contraseña; devuelve JWT y perfil |
+| `GET /api/users/me` | Usuario autenticado | Devuelve el perfil actual |
+| `PUT /api/users/me` | Usuario autenticado | Actualiza nombre y apellido |
+| `POST /api/users/logout` | Usuario autenticado | Revoca todas las sesiones actuales |
+
+Ejemplo de inicio de sesión:
 
 ```json
 { "email": "admin@example.test", "password": "tu-contraseña-generada" }
 ```
 
-La respuesta contiene `token`, `tokenExpirationDate` y `user`. Envía el token mediante
-`Authorization: Bearer <token>` o utiliza el botón **Authorize** de Swagger. Las contraseñas nunca se devuelven.
+La respuesta contiene `token`, `tokenExpirationDate` y `user`. Envía el token con
+`Authorization: Bearer <token>` o usa el botón **Authorize** de Swagger.
 
-JSON para crear un usuario:
+### Administración de usuarios
+
+Requieren el rol `SysAdmin`:
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/users` | Lista paginada con búsqueda (`page`, `pageSize`, `search`) |
+| `GET /api/users/select` | Lista ligera para selectores |
+| `GET /api/users/{id}` | Obtiene un usuario |
+| `POST /api/users` | Crea una cuenta |
+| `PUT /api/users/{id}` | Actualiza nombre y apellido |
+| `PUT /api/users/{id}/roles` | Reemplaza los roles del usuario |
+| `PUT /api/users/{id}/status` | Activa o desactiva la cuenta |
+| `POST /api/users/{id}/unlock` | Elimina el bloqueo por intentos fallidos |
+| `POST /api/users/{id}/password-reset` | Solicita el correo de recuperación |
+| `DELETE /api/users/{id}` | Elimina la cuenta |
+
+Ejemplo para crear un usuario:
 
 ```json
 {
@@ -76,46 +98,56 @@ JSON para crear un usuario:
 }
 ```
 
-El campo `roles` es opcional; si se omite, la cuenta recibe el rol `User`.
+`roles` es opcional; si se omite, la cuenta recibe el rol `User`.
 
-Las contraseñas deben tener al menos 12 caracteres, una mayúscula, una minúscula, un dígito y un carácter
-no alfanumérico. Cinco intentos fallidos de contraseña bloquean la cuenta durante 15 minutos.
-El inicio de sesión está limitado a 10 solicitudes por minuto y dirección IP.
+### Reglas de seguridad
 
-Los JWT duran 15 minutos de forma predeterminada. Se validan el emisor, la audiencia, la firma y la expiración.
-Cada solicitud autenticada también comprueba en PostgreSQL que el usuario esté activo y que su sello de
-seguridad (`SecurityStamp`) siga vigente. Así, cerrar sesión o cambiar la contraseña invalida los tokens
-emitidos anteriormente. Cambiar los roles de una cuenta o renombrar un rol personalizado también actualiza el
-sello de seguridad de los usuarios afectados. Esta validación añade una consulta a la base de datos por cada
-solicitud autenticada.
+- Las contraseñas requieren al menos 12 caracteres, mayúscula, minúscula, dígito y carácter no alfanumérico.
+- Cinco intentos fallidos bloquean la cuenta durante 15 minutos.
+- El login está limitado a 10 solicitudes por minuto y dirección IP.
+- Los JWT duran 15 minutos por defecto y validan emisor, audiencia, firma y expiración.
+- Cada solicitud autenticada comprueba en PostgreSQL que el usuario siga activo y que su
+  `SecurityStamp` sea el mismo. Cerrar sesión, cambiar la contraseña, cambiar roles o desactivar una
+  cuenta invalida los tokens anteriores.
+- Las respuestas nunca incluyen contraseñas ni hashes.
 
-La plantilla no incluye registro público, renovación mediante refresh tokens, envío de correos para recuperar
-contraseñas ni un flujo de inicio de sesión con doble factor. Las cuentas con autenticación de doble factor
-habilitada no pueden utilizar el endpoint que solo acepta contraseña.
+No se incluye registro público, refresh tokens ni inicio de sesión con doble factor. Las cuentas con
+doble factor habilitado no pueden usar el login que solo acepta contraseña.
 
-Los roles iniciales son `SysAdmin`, `Admin` y `User`. La inicialización crea un administrador únicamente si
-su correo no existe y le asigna el rol `SysAdmin`; nunca restablece contraseñas ni eleva los permisos de una
-cuenta existente. Los usuarios nuevos creados con `POST /api/users` reciben el rol `User` salvo que se indiquen roles válidos en la solicitud.
+## Recuperación y cambio de contraseña
 
-### Roles
-
-| Endpoint | Acceso | Comportamiento |
+| Endpoint | Acceso | Qué hace |
 | --- | --- | --- |
-| `GET /api/roles` | `SysAdmin` | Lista los roles ordenados por nombre |
-| `GET /api/roles/{id}` | `SysAdmin` | Obtiene un rol por identificador |
-| `POST /api/roles` | `SysAdmin` | Crea un rol personalizado con nombre único |
-| `PUT /api/roles/{id}` | `SysAdmin` | Renombra un rol personalizado |
-| `DELETE /api/roles/{id}` | `SysAdmin` | Elimina un rol personalizado sin usuarios asignados |
+| `POST /api/passwords/forgot` | Anónimo | Solicita recuperación sin revelar si el correo existe |
+| `POST /api/passwords/reset` | Anónimo | Restablece la contraseña con el token temporal |
+| `POST /api/passwords/change` | Usuario autenticado | Cambia la contraseña verificando la actual |
 
-Los roles base (`SysAdmin`, `Admin` y `User`) no se pueden renombrar ni eliminar. No se puede eliminar un
-rol con usuarios asignados; renombrar un rol revoca las sesiones de sus miembros para que obtengan el nuevo
-claim de rol. El último usuario activo con el rol `SysAdmin` no se puede eliminar, desactivar ni perder
-ese rol.
+En desarrollo, la recuperación está habilitada y los correos llegan a Mailpit (`http://localhost:8025`).
+El enlace del correo usa `PasswordRecovery:ResetUrl` y el token `TokenLifetimeMinutes` (30 minutos por
+defecto). Al restablecer o cambiar la contraseña se revocan todas las sesiones del usuario.
 
-## Migraciones de la base de datos
+## Roles
 
-La migración inicial de Identity está incluida en el repositorio. El contexto utiliza
-`IdentityDbContext<User, Role, string>`; las longitudes de las cadenas se asignan a columnas compatibles con PostgreSQL.
+Requieren el rol `SysAdmin`:
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/roles` | Lista roles ordenados por nombre |
+| `GET /api/roles/{id}` | Obtiene un rol |
+| `POST /api/roles` | Crea un rol personalizado |
+| `PUT /api/roles/{id}` | Renombra un rol personalizado |
+| `DELETE /api/roles/{id}` | Elimina un rol personalizado |
+
+Roles iniciales: `SysAdmin`, `Admin` y `User`. Los roles base no se pueden renombrar ni eliminar. Un rol
+con usuarios asignados no se puede eliminar. El último `SysAdmin` activo no se puede eliminar, desactivar
+ni perder ese rol. Renombrar un rol revoca las sesiones de sus miembros para actualizar sus permisos.
+
+Al inicializar, se crea el administrador solo si su correo no existe; nunca restablece contraseñas ni
+eleva permisos de cuentas existentes.
+
+## Base de datos y migraciones
+
+El contexto usa `IdentityDbContext<User, Role, string>` con la migración inicial incluida.
 
 ```bash
 dotnet tool restore
@@ -123,27 +155,26 @@ dotnet ef migrations add TuCambio --project Template.Data --startup-project Temp
 dotnet ef migrations has-pending-model-changes --project Template.Data --startup-project Template.Api
 ```
 
-Para las herramientas que se conectan a la base de datos, define `ConnectionStrings__DefaultConnection`
-en el entorno. La fábrica del contexto utilizada en tiempo de diseño no lee los secretos locales de la API:
+Para herramientas EF que se conectan a la base de datos, define
+`ConnectionStrings__DefaultConnection` en el entorno:
 
 ```bash
 dotnet ef database update --project Template.Data --startup-project Template.Api
 dotnet ef migrations script --idempotent --project Template.Data --startup-project Template.Api --output migration.sql
 ```
 
-En `Development`, las migraciones se aplican al arrancar. Fuera de ese entorno, la aplicación automática
-de migraciones y la carga de datos iniciales están deshabilitadas de forma predeterminada. Aplica las
-migraciones revisadas como parte del despliegue. Para crear el administrador en el primer despliegue,
-habilita explícitamente `Seed__Enabled=true` y configura `Seed__AdminEmail` y `Seed__AdminPassword`;
-después, deshabilita la inicialización.
+En `Development` las migraciones se aplican al arrancar. Fuera de `Development`, la aplicación automática
+y la carga inicial están deshabilitadas por defecto; aplica las migraciones revisadas en el despliegue.
+Para crear el administrador en el primer despliegue, habilita `Seed__Enabled=true` y configura
+`Seed__AdminEmail` y `Seed__AdminPassword`; después desactívalo.
 
-## Pruebas y verificaciones
+## Pruebas y calidad
 
 ```bash
-# Crea un contenedor temporal de PostgreSQL en un puerto aleatorio, ejecuta las pruebas y lo elimina.
+# Pruebas unitarias y de integración contra un PostgreSQL temporal en Docker
 python3 scripts/test.py
 
-# Solo pruebas unitarias, sin Docker ni PostgreSQL:
+# Solo pruebas unitarias, sin Docker ni PostgreSQL
 dotnet test --filter 'Category!=Integration'
 
 dotnet build
@@ -151,47 +182,42 @@ dotnet format --verify-no-changes
 dotnet list package --vulnerable --include-transitive
 ```
 
-Las pruebas de integración utilizan PostgreSQL real y cubren migraciones, datos iniciales, validación del
-inicio de sesión, ausencia de contraseñas en las respuestas, creación de usuarios, autorización por roles,
-CRUD de roles, revocación de sesiones, bloqueo de cuentas, límites de solicitudes,
-cuentas deshabilitadas y errores de persistencia del repositorio.
+Las pruebas de integración cubren migraciones, inicialización, login, bloqueo de cuentas, límites de
+solicitudes, autorización por roles, usuarios, roles, recuperación y cambio de contraseña, revocación de
+sesiones y errores de persistencia.
 
-Para ejecutarlas con tu propio servidor de pruebas, configura `TEST_POSTGRES_CONNECTION` con una conexión
-de una cuenta que tenga permiso `CREATEDB` y ejecuta `dotnet test`. Cada ejecución crea y elimina una base
-de datos con un nombre único.
+Para usar tu propio servidor de pruebas, define `TEST_POSTGRES_CONNECTION` con una cuenta que tenga
+permiso `CREATEDB` y ejecuta `dotnet test`. Cada ejecución crea y elimina una base de datos única.
 
 ## Configuración y despliegue
 
-Variables de entorno que debes configurar fuera del desarrollo local:
+Variables mínimas fuera de desarrollo:
 
-- `ConnectionStrings__DefaultConnection`: cadena de conexión a PostgreSQL.
-- `Jwt__Key`: clave de firma aleatoria de al menos 32 bytes UTF-8; guárdala en un gestor de secretos.
-- `Jwt__Issuer` y `Jwt__Audience`: identificadores de la API y sus clientes.
-- `Cors__AllowedOrigins__0` y los índices siguientes: orígenes del frontend permitidos explícitamente, si los necesitas.
+| Variable | Uso |
+| --- | --- |
+| `ConnectionStrings__DefaultConnection` | Cadena de conexión a PostgreSQL |
+| `Jwt__Key` | Clave aleatoria de al menos 32 bytes UTF-8 |
+| `Jwt__Issuer`, `Jwt__Audience` | Identificadores de la API y sus clientes |
+| `Cors__AllowedOrigins__0` | Origen permitido del frontend (índices siguientes para más orígenes) |
 
-En producción no se expone Swagger. Configura HTTPS en la infraestructura de alojamiento.
-`HttpsRedirection:Enabled` está habilitado fuera de `Development`. Si un proxy inverso termina la conexión
-TLS, configura el procesamiento de encabezados reenviados desde proxies de confianza o deshabilita la
-redirección de la aplicación y exige HTTPS en el proxy. Configura los proxies de confianza antes de depender
-de límites por IP del cliente; de lo contrario, todos los clientes compartirán el límite de la IP del proxy.
+Notas de producción:
 
-Utiliza una cuenta de base de datos con permisos adecuados, almacenamiento persistente, copias de seguridad
-y un procedimiento de restauración probado. La cuenta utilizada por la aplicación no necesita permisos para
-modificar el esquema si las migraciones se ejecutan por separado.
+- Swagger solo se expone en `Development`.
+- Configura HTTPS en la infraestructura. `HttpsRedirection:Enabled` está activo fuera de `Development`.
+- Si hay proxy inverso, configura encabezados reenviados de proxies confiables y HTTPS en el proxy.
+  Configura los proxies confiables antes de depender de los límites por IP.
+- Para recuperación de contraseña, habilita `PasswordRecovery__Enabled=true`, configura
+  `PasswordRecovery__ResetUrl` con una URL HTTPS confiable, `Email__*` con TLS y
+  `DataProtection__KeysPath` persistente.
+- Usa una cuenta de base de datos con permisos adecuados, respaldos y un procedimiento de restauración
+  probado.
+- Hangfire es opcional (`Hangfire__Enabled=true`) y solo se permite en `Development`. Usa memoria y un
+  panel de acceso local; en producción requiere almacenamiento persistente y autorización.
 
-El Dockerfile utiliza .NET 10 y ejecuta la aplicación con un usuario sin privilegios de root.
-Compose está preparado para desarrollo local; no constituye una configuración completa de producción.
+El Dockerfile usa .NET 10 y ejecuta con un usuario sin privilegios de root. Compose está pensado para
+desarrollo local, no es una configuración completa de producción.
 
-Hangfire es opcional (`Hangfire__Enabled=true`) y solo se permite en `Development`. Utiliza almacenamiento
-en memoria configurado explícitamente, por lo que pierde los trabajos al reiniciarse. Su panel mantiene la
-restricción predeterminada de acceso local. Antes de añadir trabajos en segundo plano en producción,
-configura almacenamiento persistente y autorización para el panel.
-
-Se eliminaron las dependencias sin uso de AutoMapper, generación de PDF y paquetes relacionados con SQL Server.
-
-## Crear un proyecto a partir de la plantilla
-
-Desde este repositorio:
+## Crear un proyecto desde la plantilla
 
 ```bash
 dotnet new install .
@@ -201,22 +227,18 @@ python3 scripts/setup-dev.py
 docker compose up --build -d
 ```
 
-El proyecto generado sustituye `Template` en los nombres de proyectos y espacios de nombres.
-Los secretos locales y los archivos de compilación quedan excluidos. Ejecuta el script de configuración
-en cada proyecto generado para crear credenciales independientes.
+El proyecto generado reemplaza `Template` en nombres de proyectos y espacios de nombres. Ejecuta
+`scripts/setup-dev.py` en cada proyecto generado para crear credenciales independientes.
 
 ## Estructura
 
-- `Template.Api`: endpoints, configuración de arranque, emisión de tokens e inicialización de la base de datos.
-- `Template.Data`: contexto de EF para PostgreSQL, migraciones y repositorio genérico.
-- `Template.Model`: entidades de Identity.
-- `Template.Services`: puntos de extensión para los servicios de la aplicación.
-- `Template.Common`: punto de extensión para código compartido.
+- `Template.Api`: controladores, middleware, configuración de arranque, JWT e inicialización.
+- `Template.Data`: contexto EF para PostgreSQL, migraciones y repositorio genérico.
+- `Template.Model`: entidades de Identity y DTOs de cuentas.
+- `Template.Services`: servicios de negocio, correo, configuración y contratos.
+- `Template.Common`: espacio para código compartido.
 - `Template.Api.Tests`: pruebas unitarias y de integración con PostgreSQL.
-- `Template.Web`: proyecto web opcional de ejemplo; todavía no contiene un frontend implementado.
+- `Template.Web`: proyecto web opcional de ejemplo, aún sin frontend implementado.
 
-Las operaciones de escritura del repositorio guardan los cambios inmediatamente y propagan los errores de
-la base de datos. Utiliza transacciones explícitas al combinar escrituras, métodos asíncronos para operaciones
-de entrada y salida, y `TableNoTracking` con `Skip` y `Take` para consultas paginadas de lectura.
-Administra contraseñas, roles y sellos de seguridad mediante los administradores de Identity,
-en lugar de actualizaciones con el repositorio genérico.
+Las guías para agentes y colaboradores están en `AGENTS.md` y en los `AGENTS.md` de cada carpeta de
+arquitectura.
