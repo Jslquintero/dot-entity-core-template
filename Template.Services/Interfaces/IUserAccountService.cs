@@ -5,6 +5,7 @@ namespace Template.Services.Interfaces;
 public interface IUserAccountService
 {
     Task<PagedResult<UserViewModel>> ListAsync(UserQuery query, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<UserSelectViewModel>> ListSelectAsync(CancellationToken cancellationToken = default);
     Task<UserViewModel> GetAsync(string id);
     Task<UserViewModel> CreateAsync(CreateUserRequest request);
     Task<UserViewModel> UpdateProfileAsync(string id, UpdateProfileRequest request);

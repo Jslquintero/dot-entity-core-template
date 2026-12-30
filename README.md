@@ -52,7 +52,8 @@ entorno tienen prioridad sobre la configuración local. Compose lee `.env`; `dot
 | `POST /api/users/login` | Anónimo | Recibe correo y contraseña; devuelve un JWT y el perfil |
 | `GET /api/users/me` | Token Bearer | Devuelve el perfil actual |
 | `POST /api/users/logout` | Token Bearer | Revoca **todas** las sesiones actuales del usuario |
-| `POST /api/users` | `SysAdmin` | Crea una cuenta estándar con el rol `User` |
+| `POST /api/users` | `SysAdmin` | Crea una cuenta con el rol `User` por defecto o con los roles indicados |
+| `GET /api/users/select` | `SysAdmin` | Lista ligera de usuarios para selectores |
 
 JSON para iniciar sesión:
 
@@ -70,9 +71,12 @@ JSON para crear un usuario:
   "email": "persona@example.com",
   "password": "Una-contraseña-unica-y-segura-A1!",
   "name": "Nombre",
-  "lastName": "Apellido"
+  "lastName": "Apellido",
+  "roles": ["User"]
 }
 ```
+
+El campo `roles` es opcional; si se omite, la cuenta recibe el rol `User`.
 
 Las contraseñas deben tener al menos 12 caracteres, una mayúscula, una minúscula, un dígito y un carácter
 no alfanumérico. Cinco intentos fallidos de contraseña bloquean la cuenta durante 15 minutos.
@@ -91,7 +95,7 @@ habilitada no pueden utilizar el endpoint que solo acepta contraseña.
 
 Los roles iniciales son `SysAdmin`, `Admin` y `User`. La inicialización crea un administrador únicamente si
 su correo no existe y le asigna el rol `SysAdmin`; nunca restablece contraseñas ni eleva los permisos de una
-cuenta existente. Los usuarios nuevos creados con `POST /api/users` reciben el rol `User`.
+cuenta existente. Los usuarios nuevos creados con `POST /api/users` reciben el rol `User` salvo que se indiquen roles válidos en la solicitud.
 
 ### Roles
 

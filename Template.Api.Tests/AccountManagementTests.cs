@@ -21,6 +21,26 @@ public class AccountManagementTests
         var second = await app.CreateUserAsync("second@example.test");
         var roles = await app.Client.GetFromJsonAsync<List<RoleViewModel>>("/api/roles");
         Assert.Equal(new[] { "Admin", "SysAdmin", "User" }, roles!.Select(role => role.Name));
+        var options = (await app.Client.GetFromJsonAsync<List<UserSelectViewModel>>("/api/users/select"))!;
+        Assert.Contains(options, option => option.Id == user.Id);
+        var withRole = await app.Client.PostAsJsonAsync("/api/users", new
+        {
+            email = "admin-role@example.test",
+            password = TestApplication.UserPassword,
+            name = "Rol",
+            lastName = "Asignado",
+            roles = new[] { "Admin" }
+        });
+        Assert.Equal(HttpStatusCode.Created, withRole.StatusCode);
+        Assert.Contains("Admin", (await withRole.Content.ReadFromJsonAsync<UserViewModel>())!.Roles);
+        Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.PostAsJsonAsync("/api/users", new
+        {
+            email = "bad-role@example.test",
+            password = TestApplication.UserPassword,
+            name = "Rol",
+            lastName = "Invalido",
+            roles = new[] { "Missing" }
+        })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.GetAsync("/api/users?pageSize=1000")).StatusCode);
         var page = (await app.Client.GetFromJsonAsync<PagedResult<UserViewModel>>("/api/users?page=1&pageSize=1&search=user@"))!;
         Assert.Equal(1, page.Total);
@@ -31,6 +51,7 @@ public class AccountManagementTests
         Assert.Equal(HttpStatusCode.BadRequest, (await app.Client.PutAsJsonAsync($"/api/users/{user.Id}/status", new { })).StatusCode);
         var session = await app.LoginAsync(user.Email, TestApplication.UserPassword);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.GetAsync("/api/users/select")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.GetAsync("/api/roles")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.DeleteAsync($"/api/users/{second.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.Client.PutAsJsonAsync($"/api/users/{user.Id}/roles", new { roles = new[] { "SysAdmin" } })).StatusCode);

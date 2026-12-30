@@ -12,4 +12,6 @@ public sealed record CreateUserRequest
     public required string Name { get; init; }
     [Required, StringLength(250)]
     public required string LastName { get; init; }
+    [MaxLength(20)]
+    public string[]? Roles { get; init; }
 }

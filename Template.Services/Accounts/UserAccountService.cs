@@ -34,15 +34,23 @@ public sealed class UserAccountService(ApplicationDbContext context, UserManager
         return new(result, total, query.Page, query.PageSize);
     }
 
+    public async Task<IReadOnlyList<UserSelectViewModel>> ListSelectAsync(CancellationToken cancellationToken = default) =>
+        await context.Users.AsNoTracking().OrderBy(user => user.Name).ThenBy(user => user.LastName)
+            .Select(user => new UserSelectViewModel(user.Id, user.Email ?? "", user.Name, user.LastName))
+            .ToListAsync(cancellationToken);
+
     public async Task<UserViewModel> GetAsync(string id) => await MapAsync(await FindAsync(id));
 
     public async Task<UserViewModel> CreateAsync(CreateUserRequest request)
     {
         await using var transaction = await context.Database.BeginTransactionAsync();
         await AccountLocks.AcquireAsync(context);
+        var newRoles = request.Roles is { Length: > 0 }
+            ? await ResolveRolesAsync(request.Roles)
+            : [SystemRoles.User];
         var user = new User { UserName = request.Email, Email = request.Email, Name = request.Name, LastName = request.LastName };
         AccountException.EnsureSuccess(await users.CreateAsync(user, request.Password));
-        AccountException.EnsureSuccess(await users.AddToRoleAsync(user, SystemRoles.User));
+        AccountException.EnsureSuccess(await users.AddToRolesAsync(user, newRoles));
         await transaction.CommitAsync();
         logger.LogInformation("Created user {UserId}.", user.Id);
         return await MapAsync(user);
@@ -62,14 +70,7 @@ public sealed class UserAccountService(ApplicationDbContext context, UserManager
         await using var transaction = await context.Database.BeginTransactionAsync();
         await AccountLocks.AcquireAsync(context);
         var user = await FindAsync(id);
-        var newRoles = new List<string>();
-        foreach (var name in requestedRoles.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var role = string.IsNullOrWhiteSpace(name) ? null : await roles.FindByNameAsync(name);
-            if (role?.Name is null)
-                throw new AccountException(AccountError.Validation, "Uno de los roles solicitados no existe.");
-            newRoles.Add(role.Name);
-        }
+        var newRoles = await ResolveRolesAsync(requestedRoles);
         var oldRoles = await users.GetRolesAsync(user);
         if (!newRoles.Contains(SystemRoles.SysAdmin))
             await EnsureAdministratorRemainsAsync(user);
@@ -99,8 +100,16 @@ public sealed class UserAccountService(ApplicationDbContext context, UserManager
         await AccountLocks.AcquireAsync(context);
         var user = await FindAsync(id);
         await EnsureAdministratorRemainsAsync(user);
-        AccountException.EnsureSuccess(await users.DeleteAsync(user));
-        await transaction.CommitAsync();
+        try
+        {
+            AccountException.EnsureSuccess(await users.DeleteAsync(user));
+            await transaction.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            throw new AccountException(AccountError.Conflict,
+                "No se puede eliminar el usuario porque tiene registros relacionados.");
+        }
         logger.LogInformation("Deleted user {UserId}.", id);
     }
 
@@ -125,6 +134,19 @@ public sealed class UserAccountService(ApplicationDbContext context, UserManager
                                  select other.Id).AnyAsync();
         if (!otherExists)
             throw new AccountException(AccountError.Conflict, "No se puede eliminar, desactivar o quitar el rol al último SysAdmin activo.");
+    }
+
+    private async Task<List<string>> ResolveRolesAsync(IEnumerable<string> requestedRoles)
+    {
+        var newRoles = new List<string>();
+        foreach (var name in requestedRoles.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var role = string.IsNullOrWhiteSpace(name) ? null : await roles.FindByNameAsync(name.Trim());
+            if (role?.Name is null)
+                throw new AccountException(AccountError.Validation, "Uno de los roles solicitados no existe.");
+            newRoles.Add(role.Name);
+        }
+        return newRoles;
     }
 
     private async Task<User> FindAsync(string id) => await users.FindByIdAsync(id)

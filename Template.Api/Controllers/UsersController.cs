@@ -60,13 +60,19 @@ public class UsersController(UserManager<User> users, SignInManager<User> signIn
     public async Task<ActionResult<PagedResult<UserViewModel>>> ListAsync([FromQuery] UserQuery query, CancellationToken cancellationToken) =>
         Ok(await accounts.ListAsync(query, cancellationToken));
 
+    /// <summary>Lista ligera de usuarios para selectores. Solo SysAdmin.</summary>
+    [Authorize(Roles = SystemRoles.SysAdmin), HttpGet("select")]
+    [ProducesResponseType<IReadOnlyList<UserSelectViewModel>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<UserSelectViewModel>>> SelectAsync(CancellationToken cancellationToken) =>
+        Ok(await accounts.ListSelectAsync(cancellationToken));
+
     /// <summary>Obtiene un usuario por identificador. Solo SysAdmin.</summary>
     [Authorize(Roles = SystemRoles.SysAdmin), HttpGet("{id}", Name = "GetUserById")]
     [ProducesResponseType<UserViewModel>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<UserViewModel>> GetAsync(string id) => Ok(await accounts.GetAsync(id));
 
-    /// <summary>Crea una cuenta con el rol User. Solo SysAdmin.</summary>
+    /// <summary>Crea una cuenta con los roles indicados (por defecto User). Solo SysAdmin.</summary>
     [Authorize(Roles = SystemRoles.SysAdmin), HttpPost]
     [ProducesResponseType<UserViewModel>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
