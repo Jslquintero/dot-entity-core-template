@@ -6,6 +6,10 @@
 # dotenv files
 .env
 
+# Marketplace skill package (not part of the repository)
+aspnet-core-api-blueprint/
+aspnet-core-api-blueprint.zip
+
 # User-specific files
 *.rsuser
 *.suo
